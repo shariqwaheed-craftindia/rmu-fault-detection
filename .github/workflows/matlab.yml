@@ -1,0 +1,54 @@
+name: MATLAB R2026b - fault detection tests
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  simulink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MATLAB R2026b + Simulink + Simscape Electrical
+        uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+          products: Simulink Simscape Simscape_Electrical
+          cache: true
+
+      - name: 1. Network studies (main_RMU_vs_Radial)
+        continue-on-error: true
+        uses: matlab-actions/run-command@v2
+        with:
+          command: ver, main_RMU_vs_Radial
+
+      - name: 2. prepare_models_R2026b (first run)
+        uses: matlab-actions/run-command@v2
+        with:
+          command: prepare_models_R2026b
+
+      - name: 3. prepare_models_R2026b (second run - idempotency)
+        uses: matlab-actions/run-command@v2
+        with:
+          command: prepare_models_R2026b
+
+      - name: 4. run_simulink_studies
+        uses: matlab-actions/run-command@v2
+        with:
+          command: run_simulink_studies
+
+      - name: 5. run_fault_detection_tests
+        uses: matlab-actions/run-command@v2
+        with:
+          command: run_fault_detection_tests, S = load(fullfile('results','FaultDetection_tests.mat'),'pass'), assert(S.pass, 'Some fault detection checks failed')
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: |
+            results/
+            *.slx
