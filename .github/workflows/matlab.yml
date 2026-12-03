@@ -2,6 +2,7 @@ name: MATLAB R2026b - fault detection tests
 
 on:
   push:
+    paths-ignore: ['ci/**', '.github/workflows/diag.yml']
   workflow_dispatch:
 
 jobs:
