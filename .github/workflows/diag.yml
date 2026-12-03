@@ -3,6 +3,7 @@ on: workflow_dispatch
 jobs:
   diag:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: matlab-actions/setup-matlab@v2
@@ -12,4 +13,4 @@ jobs:
           cache: true
       - uses: matlab-actions/run-command@v2
         with:
-          command: addpath('ci'), ci_diag
+          command: addpath('ci'), ci_timing
