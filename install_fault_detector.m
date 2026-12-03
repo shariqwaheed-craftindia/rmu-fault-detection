@@ -83,8 +83,7 @@ for i = 1:numel(fbs)
         nF = portNeighbours(pF); nA = portNeighbours(pCa); nB = portNeighbours(pCb);
         if ~(sameSet(nF, [hA hB]) && sameSet(nA, [hB hF]) && sameSet(nB, [hA hF]))
             fprintf(['  [WARN] %s: the split node of S%d must join exactly Cable_S%d_a (right end), ' ...
-                     'Cable_S%d_b (left end) and %s; found %s / %s / %s. Not instrumented
-'], ...
+                     'Cable_S%d_b (left end) and %s; found %s / %s / %s. Not instrumented\n'], ...
                      nm, k, k, k, nm, names(nF), names(nA), names(nB));
             nWarn = nWarn + 1; continue;
         end
