@@ -78,16 +78,26 @@ for i = 1:numel(fbs)
 
     if ~blockExists(sn)
         % the fault must sit on the split node of section k, nothing else
-        [lns, prt] = lineTree(get_param(pF, 'Line'));
-        if ~isequal(sort(unique(prt)), sort([pF pCa pCb]))
+        % (port-level PortConnectivity, checked from all three ports)
+        hF = get_param(fb, 'Handle'); hA = get_param(ca, 'Handle'); hB = get_param(cb, 'Handle');
+        nF = portNeighbours(pF); nA = portNeighbours(pCa); nB = portNeighbours(pCb);
+        if ~(sameSet(nF, [hA hB]) && sameSet(nA, [hB hF]) && sameSet(nB, [hA hF]))
             fprintf(['  [WARN] %s: the split node of S%d must join exactly Cable_S%d_a (right end), ' ...
-                     'Cable_S%d_b (left end) and %s; found %d port(s). Not instrumented\n'], ...
-                     nm, k, k, k, nm, numel(unique(prt)));
+                     'Cable_S%d_b (left end) and %s; found %s / %s / %s. Not instrumented
+'], ...
+                     nm, k, k, k, nm, names(nF), names(nA), names(nB));
             nWarn = nWarn + 1; continue;
         end
-        % rewire: node (Ca.R1 = Cb.L1) -> sensor N1 ; sensor N2 -> fault
-        for h = lns(:)'
-            try, delete_line(h); catch, end      % whole tree of the split node
+        % remove every line segment of the split node (a branched line can
+        % need more than one delete_line), then confirm the three ports are free
+        for n = 1:20
+            l = [get_param(pF,'Line') get_param(pCa,'Line') get_param(pCb,'Line')];
+            l = l(l ~= -1);
+            if isempty(l), break; end
+            try, delete_line(l(1)); catch, end
+        end
+        if any([get_param(pF,'Line') get_param(pCa,'Line') get_param(pCb,'Line')] ~= -1)
+            error('install_fault_detector:split', 'could not clear the split node of S%d in %s', k, mdl);
         end
         posF = get_param(fb, 'Position');
         add_block([mdl '/I_S1'], sn, ...          % copy of the model's own ee_lib current sensor
@@ -416,53 +426,38 @@ end
 end
 
 function tf = connected(pa, pb)
-% true if physical ports pa and pb are on the same connection line tree
-tf = false;
-la = get_param(pa, 'Line'); lb = get_param(pb, 'Line');
-if la == -1 || lb == -1, return; end
-[~, prtA] = lineTree(la);
-tf = ismember(pb, prtA);
-if ~tf                                         % fallback: block-level connectivity
-    tf = viaPortConnectivity(pa, pb) || viaPortConnectivity(pb, pa);
-end
+% true if physical port pa is wired to physical port pb: each port's own
+% PortConnectivity entry must list the other port's block
+tf = ismember(get_param(get_param(pb, 'Parent'), 'Handle'), portNeighbours(pa)) && ...
+     ismember(get_param(get_param(pa, 'Parent'), 'Handle'), portNeighbours(pb));
 end
 
-function [lines, ports] = lineTree(l)
-% every line segment and every port of the whole line tree containing line l
-lines = []; ports = [];
-if l == -1, return; end
-root = l;
-for n = 1:1000
-    par = get_param(root, 'LineParent');
-    if isempty(par) || par == -1, break; end
-    root = par;
+function nb = portNeighbours(port)
+% handles of the blocks connected to one physical port (LConn/RConn)
+nb = [];
+blk = get_param(port, 'Parent');
+P = get_param(blk, 'PortHandles');
+i = find(P.LConn == port, 1);
+if ~isempty(i), typ = sprintf('LConn%d', i);
+else
+    i = find(P.RConn == port, 1);
+    if isempty(i), return; end
+    typ = sprintf('RConn%d', i);
 end
-stack = root;
-while ~isempty(stack)
-    h = stack(end); stack(end) = [];
-    if ismember(h, lines), continue; end
-    lines = [lines, h]; %#ok<AGROW>
-    s = get_param(h, 'SrcPortHandle');
-    d = get_param(h, 'DstPortHandle');
-    ports = [ports, s(:)', d(:)']; %#ok<AGROW>
-    ch = get_param(h, 'LineChildren');
-    stack = [stack, ch(:)']; %#ok<AGROW>
-end
-ports = ports(ports ~= -1);
+pc = get_param(blk, 'PortConnectivity');
+e = pc(strcmp({pc.Type}, typ));
+if isempty(e), return; end
+nb = unique([e(1).DstBlock(:); e(1).SrcBlock(:)])';
+nb = nb(nb ~= -1);
 end
 
-function tf = viaPortConnectivity(pa, pb)
-tf = false;
-try
-    blkA = get_param(pa, 'Parent'); blkB = get_param(pb, 'Parent');
-    hB = get_param(blkB, 'Handle');
-    pc = get_param(blkA, 'PortConnectivity');
-catch
-    return;
+function tf = sameSet(a, b)
+tf = isequal(sort(unique(a(:)))', sort(unique(b(:)))');
 end
-for i = 1:numel(pc)
-    if any([pc(i).DstBlock(:); pc(i).SrcBlock(:)] == hB), tf = true; return; end
-end
+
+function s = names(h)
+if isempty(h), s = '{}'; return; end
+s = ['{' strjoin(arrayfun(@(x) get_param(x, 'Name'), h, 'UniformOutput', false), ',') '}'];
 end
 
 function h = ph(blk)
