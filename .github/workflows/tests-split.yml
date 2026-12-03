@@ -1,0 +1,26 @@
+name: fault detection tests (parallel cases)
+on: workflow_dispatch
+jobs:
+  case:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [A_healthy, B_S3_t0.10, C_S3_t0.25, D_faultSec5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2026b
+          products: Simulink Simscape Simscape_Electrical
+          cache: true
+      - name: Run case ${{ matrix.case }}
+        uses: matlab-actions/run-command@v2
+        with:
+          command: prepare_models_R2026b, [T, ok] = run_fault_detection_tests({'${{ matrix.case }}'}), assert(ok, 'Some fault detection checks failed')
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.case }}
+          path: results/
